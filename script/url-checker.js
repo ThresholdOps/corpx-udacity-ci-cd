@@ -50,8 +50,12 @@ const parser = new ArgumentParser({
 parser.add_argument('-t', '--timeout', { help: 'The timeout in seconds for each request' });
 parser.add_argument('-d', '--directory', { help: 'The path to the posts directory' });
 const args = parser.parse_args();
-const timeoutSeconds = args.timeout * 1000 || 5000;
-const postsDir = args.dir || __dirname + '/../src/posts';
+const timeoutMs = args.timeout === undefined ? 5000 : Number(args.timeout) * 1000;
+if (!Number.isFinite(timeoutMs) || timeoutMs <= 0) {
+    console.error('Timeout must be a positive number of seconds');
+    exit(1);
+}
+const postsDir = args.directory || __dirname + '/../src/posts';
 
 // Recusively get all the markdown files (.md) only in the posts directory
 const walkSync = (dir, filelist = []) => {
@@ -91,12 +95,12 @@ const getUrls = (filePaths) => {
 // Call each URL and if the status code is 404, print an error and exit with non 0
 const checkUrl = async (url) => {
     try {
-        const response = await axios.get(url, { timeoutSeconds });
+        const response = await axios.get(url, { timeout: timeoutMs });
         console.log(`${response.status} - ${url}`);
     }
     catch (error) {
         console
-            .error(`404 - ${url}`);
+            .error(`${error.response?.status || error.code || 'ERROR'} - ${url}`);
         exit(1);
     }
 }
@@ -104,5 +108,4 @@ const checkUrl = async (url) => {
 // Run
 const filePaths = walkSync(postsDir);
 const urls = getUrls(filePaths);
-urls.forEach(url => checkUrl(url));
-console.log('All URLs are valid');
+Promise.all(urls.map(checkUrl)).then(() => console.log('All URLs are valid'));
